@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi Almacén</title>
+<meta name="theme-color" content="#1f6f5c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--tx:#1c2321;--mut:#66736f;--pri:#1f6f5c;--pri2:#e3f1ec;--wa:#25d366;--red:#c0392b;--amb:#b7791f;--bd:#dde3e1;--r:12px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx);font-size:16px}
+header{background:var(--pri);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header h1{font-size:1.15rem;margin:0;flex:1}
+#btnInstalar{display:none}
+nav{display:flex;background:#fff;border-bottom:1px solid var(--bd);position:sticky;top:52px;z-index:4}
+nav button{flex:1;border:0;background:none;padding:12px 6px;font-size:.95rem;color:var(--mut);border-bottom:3px solid transparent;cursor:pointer}
+nav button.on{color:var(--pri);border-color:var(--pri);font-weight:600}
+main{max-width:900px;margin:0 auto;padding:14px 14px 30px}
+.vista{display:none}.vista.on{display:block}
+.fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:12px 14px;margin-bottom:10px}
+.card h3{margin:0 0 2px;font-size:1.05rem}
+.mut{color:var(--mut);font-size:.88rem}
+button,.btn{font:inherit;border:1px solid var(--bd);background:#fff;border-radius:10px;padding:9px 13px;cursor:pointer;color:var(--tx);text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.pri{background:var(--pri);color:#fff;border-color:var(--pri)}
+.wa{background:var(--wa);color:#fff;border-color:var(--wa);font-weight:600}
+.peligro{color:var(--red);border-color:#f0c9c4}
+.chico{padding:6px 10px;font-size:.88rem}
+input,select,textarea{font:inherit;width:100%;padding:9px 10px;border:1px solid var(--bd);border-radius:10px;background:#fff;color:var(--tx)}
+textarea{min-height:90px;resize:vertical}
+label{display:block;font-size:.85rem;color:var(--mut);margin:8px 0 3px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.buscar{flex:1;min-width:160px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.kpi{background:var(--pri2);border-radius:10px;padding:8px 10px}
+.kpi b{display:block;font-size:1.05rem}
+.kpi span{font-size:.78rem;color:var(--mut)}
+.kpi.deuda{background:#fdecea}.kpi.deuda b{color:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--bd);vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:.8rem}
+.tabla{overflow-x:auto}
+.tag{display:inline-block;font-size:.75rem;padding:2px 8px;border-radius:20px;background:#eef1f0}
+.tag.ok{background:#e3f1ec;color:var(--pri)}.tag.debe{background:#fdecea;color:var(--red)}
+.vacio{text-align:center;color:var(--mut);padding:30px 10px}
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw);max-height:92vh}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.dlg{padding:16px}
+.dlg h2{margin:0 0 6px;font-size:1.15rem}
+.acciones{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.plantillas{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.plantillas button{text-align:left;justify-content:flex-start;white-space:normal}
+.plantillas button.sel{border-color:var(--pri);background:var(--pri2)}
+.volver{margin-bottom:10px}
+footer{text-align:center;padding:18px 10px 26px;color:var(--mut);font-size:.85rem}
+footer a{margin-top:6px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
+#toast.on{opacity:1}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}.kpis{grid-template-columns:1fr 1fr 1fr}.kpi b{font-size:.92rem}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="tituloApp">🏪 Mi Almacén</h1>
+  <button id="btnInstalar" class="chico">⬇ Instalar en PC</button>
+</header>
+<nav>
+  <button data-v="prov" class="on">📦 Proveedores</button>
+  <button data-v="sueldos">🕒 Sueldos</button>
+  <button data-v="ajustes">⚙ Ajustes</button>
+</nav>
+
+<main>
+<!-- PROVEEDORES -->
+<section id="v-prov" class="vista on">
+  <div id="provLista">
+    <div class="fila">
+      <input class="buscar" id="buscarProv" placeholder="Buscar proveedor o rubro…">
+      <button class="pri" onclick="editarProv()">＋ Proveedor</button>
+    </div>
+    <div class="kpis" id="kpiGeneral"></div>
+    <div id="listaProv"></div>
+  </div>
+  <div id="provDetalle" hidden></div>
+</section>
+
+<!-- SUELDOS -->
+<section id="v-sueldos" class="vista">
+  <div class="fila">
+    <label style="margin:0">Mes</label>
+    <input type="month" id="mesSueldo" style="width:auto">
+    <span style="flex:1"></span>
+    <button onclick="editarEmp()">＋ Empleado</button>
+    <button class="pri" onclick="cargarHoras()">＋ Horas</button>
+  </div>
+  <div id="listaEmp" style="margin-top:12px"></div>
+</section>
+
+<!-- AJUSTES -->
+<section id="v-ajustes" class="vista">
+  <div class="card">
+    <h3>Datos del almacén</h3>
+    <label>Nombre del almacén</label>
+    <input id="cfgNombre" placeholder="Ej: Almacén Don José">
+    <div class="acciones"><button class="pri" onclick="guardarNombre()">Guardar</button></div>
+  </div>
+  <div class="card">
+    <h3>Mensajes predeterminados de WhatsApp</h3>
+    <p class="mut">Usá <b>{proveedor}</b> y <b>{almacen}</b> y se reemplazan solos.</p>
+    <div id="listaPlant"></div>
+    <div class="acciones"><button onclick="editarPlant()">＋ Mensaje</button></div>
+  </div>
+  <div class="card">
+    <h3>Copia de seguridad</h3>
+    <p class="mut">Los datos se guardan en este dispositivo. Descargá una copia seguido y usala para pasar los datos a otra PC.</p>
+    <div class="fila">
+      <button class="pri" onclick="exportar()">⬇ Descargar copia</button>
+      <button onclick="document.getElementById('archivoImp').click()">⬆ Restaurar copia</button>
+      <input type="file" id="archivoImp" accept=".json" hidden onchange="importar(this)">
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  Propiedad de Cordobes Fausto<br>
+  <a class="btn wa chico" href="https://wa.me/5492944242906?text=Hola%20Fausto%2C%20te%20escribo%20por%20la%20app%20del%20almac%C3%A9n" target="_blank" rel="noopener">💬 Contacto por WhatsApp</a>
+</footer>
+
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+<div id="toast"></div>
+
+<script>
+/* ========== DATOS ========== */
+const KEY='almacen_v1';
+const MEDIOS=['Efectivo','Transferencia','Mercado Pago','Tarjeta débito','Tarjeta crédito','Cheque','Cuenta corriente','Sin pagar'];
+const base={nombre:'Mi Almacén',proveedores:[],pedidos:[],empleados:[],horas:[],pagosSueldo:[],
+  plantillas:[
+    'Hola {proveedor}, ¿cómo estás? Te escribo de {almacen}. Quería hacerte un pedido:',
+    'Hola {proveedor}, ¿me pasás la lista de precios actualizada? Gracias. {almacen}',
+    'Hola {proveedor}, ¿qué día pasás esta semana por {almacen}?',
+    'Hola {proveedor}, te aviso que ya te hice la transferencia del último pedido. Saludos, {almacen}'
+  ]};
+let D;
+try{D=Object.assign(structuredClone(base),JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){D=structuredClone(base)}
+function guardar(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){toast('⚠ No se pudo guardar')}}
+const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const $=s=>document.querySelector(s);
+const plata=n=>'$ '+(Number(n)||0).toLocaleString('es-AR',{maximumFractionDigits:2});
+const hoy=()=>new Date().toISOString().slice(0,10);
+const fFecha=f=>f?f.split('-').reverse().join('/'):'';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2200)}
+function abrir(html){$('#dlgBody').innerHTML=html;$('#dlg').showModal();const f=$('#dlgBody input,#dlgBody textarea');if(f&&window.innerWidth>700)f.focus()}
+function cerrar(){$('#dlg').close()}
+
+/* ========== NAVEGACIÓN ========== */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('.vista').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));
+  render();
+});
+
+/* ========== WHATSAPP ========== */
+function telWA(t){ // Argentina: saca 0 inicial y agrega 549
+  let n=String(t||'').replace(/\D/g,'');
+  if(n.startsWith('54'))return n.startsWith('549')?n:'549'+n.slice(2);
+  if(n.startsWith('0'))n=n.slice(1);
+  if(n.length===12)for(const i of [4,3,2])if(n.substr(i,2)==='15'){n=n.slice(0,i)+n.slice(i+2);break} // saca el 15
+  return '549'+n;
+}
+function textoPlant(t,p){return t.replaceAll('{proveedor}',p.nombre).replaceAll('{almacen}',D.nombre)}
+function enviarWA(p,txt){window.open('https://wa.me/'+telWA(p.tel)+'?text='+encodeURIComponent(txt),'_blank')}
+
+function dlgWA(pid,textoInicial){
+  const p=D.proveedores.find(x=>x.id===pid);
+  abrir(`<h2>💬 Mensaje a ${esc(p.nombre)}</h2>
+  <p class="mut">Elegí un mensaje predeterminado o escribí el tuyo. Podés editarlo antes de enviar.</p>
+  <div class="plantillas">${D.plantillas.map((t,i)=>`<button data-i="${i}">${esc(textoPlant(t,p))}</button>`).join('')}</div>
+  <label>Mensaje</label>
+  <textarea id="waTxt" placeholder="Escribí tu mensaje…">${esc(textoInicial||'')}</textarea>
+  <div class="acciones"><button onclick="cerrar()">Cancelar</button><button class="wa" id="waEnviar">Abrir WhatsApp ➜</button></div>`);
+  document.querySelectorAll('.plantillas button').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('.plantillas button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');
+    $('#waTxt').value=textoPlant(D.plantillas[b.dataset.i],p);$('#waTxt').focus();
+  });
+  $('#waEnviar').onclick=()=>{const t=$('#waTxt').value.trim();if(!t)return toast('Escribí o elegí un mensaje');enviarWA(p,t);cerrar()};
+}
+
+/* ========== PROVEEDORES ========== */
+let provAbierto=null;
+function totalesProv(pid){
+  const ps=D.pedidos.filter(x=>!pid||x.pid===pid);
+  const pedido=ps.reduce((a,x)=>a+(+x.monto||0),0),pagado=ps.reduce((a,x)=>a+(+x.pagado||0),0);
+  return{pedido,pagado,deuda:pedido-pagado,cant:ps.length,ultimo:ps.map(x=>x.fecha).sort().pop()};
+}
+function kpis(t){return `<div class="kpi"><span>Pedido</span><b>${plata(t.pedido)}</b></div><div class="kpi"><span>Pagado</span><b>${plata(t.pagado)}</b></div><div class="kpi ${t.deuda>0?'deuda':''}"><span>Debo</span><b>${plata(t.deuda)}</b></div>`}
+
+function renderProv(){
+  if(provAbierto)return renderDetalle();
+  $('#provLista').hidden=false;$('#provDetalle').hidden=true;
+  $('#kpiGeneral').innerHTML=D.proveedores.length?kpis(totalesProv()):'';
+  const q=$('#buscarProv').value.toLowerCase();
+  const l=D.proveedores.filter(p=>(p.nombre+' '+(p.rubro||'')).toLowerCase().includes(q)).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  $('#listaProv').innerHTML=l.length?l.map(p=>{const t=totalesProv(p.id);return `
+    <div class="card">
+      <div class="fila">
+        <div style="flex:1;min-width:150px;cursor:pointer" onclick="verProv('${p.id}')">
+          <h3>${esc(p.nombre)}</h3>
+          <div class="mut">${esc(p.rubro||'')}${p.rubro?' · ':''}📞 ${esc(p.tel)}${t.ultimo?' · Último pedido '+fFecha(t.ultimo):''}</div>
+          ${t.deuda>0?`<span class="tag debe">Debo ${plata(t.deuda)}</span>`:t.cant?'<span class="tag ok">Al día</span>':''}
+        </div>
+        <button class="wa chico" onclick="dlgWA('${p.id}')">💬 WhatsApp</button>
+        <button class="chico" onclick="verProv('${p.id}')">📋 Pedidos</button>
+      </div>
+    </div>`}).join(''):`<div class="vacio">${D.proveedores.length?'Sin resultados.':'Todavía no cargaste proveedores.<br><br><button class="pri" onclick="editarProv()">＋ Agregar el primero</button>'}</div>`;
+}
+$('#buscarProv').oninput=renderProv;
+
+function verProv(pid){provAbierto=pid;renderProv();scrollTo(0,0)}
+function renderDetalle(){
+  const p=D.proveedores.find(x=>x.id===provAbierto);if(!p){provAbierto=null;return renderProv()}
+  $('#provLista').hidden=true;$('#provDetalle').hidden=false;
+  const ps=D.pedidos.filter(x=>x.pid===p.id).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  $('#provDetalle').innerHTML=`
+  <button class="volver chico" onclick="provAbierto=null;renderProv()">← Volver</button>
+  <div class="card">
+    <div class="fila"><div style="flex:1"><h3>${esc(p.nombre)}</h3><div class="mut">${esc(p.rubro||'')} · 📞 ${esc(p.tel)}${p.nota?'<br>'+esc(p.nota):''}</div></div>
+    <button class="chico" onclick="editarProv('${p.id}')">✏ Editar</button></div>
+    <div class="kpis">${kpis(totalesProv(p.id))}</div>
+    <div class="fila"><button class="wa" onclick="dlgWA('${p.id}')">💬 Enviar WhatsApp</button><button class="pri" onclick="editarPedido('${p.id}')">＋ Registrar pedido</button></div>
+  </div>
+  <div class="card"><h3 style="margin-bottom:8px">Historial de pedidos</h3>
+  ${ps.length?`<div class="tabla"><table><tr><th>Fecha</th><th>Qué se pidió</th><th>Pedido</th><th>Pagado</th><th>Cómo</th><th></th></tr>
+  ${ps.map(x=>{const s=(+x.monto||0)-(+x.pagado||0);return `<tr>
+    <td>${fFecha(x.fecha)}</td><td>${esc(x.detalle||'—')}</td><td>${plata(x.monto)}</td>
+    <td>${plata(x.pagado)}${s>0?`<br><span class="tag debe">Debo ${plata(s)}</span>`:''}${x.fechaPago?`<br><span class="mut">${fFecha(x.fechaPago)}</span>`:''}</td>
+    <td>${esc(x.medio)}</td><td><button class="chico" onclick="editarPedido('${p.id}','${x.id}')">✏</button></td></tr>`}).join('')}
+  </table></div>`:'<div class="vacio">Sin pedidos registrados.</div>'}
+  </div>`;
+}
+
+function editarProv(pid){
+  const p=D.proveedores.find(x=>x.id===pid)||{};
+  abrir(`<h2>${pid?'Editar':'Nuevo'} proveedor</h2>
+  <label>Nombre *</label><input id="pNom" value="${esc(p.nombre)}" placeholder="Ej: Distribuidora Sur">
+  <div class="grid2"><div><label>WhatsApp *</label><input id="pTel" type="tel" value="${esc(p.tel)}" placeholder="2944 123456"></div>
+  <div><label>Rubro</label><input id="pRub" value="${esc(p.rubro)}" placeholder="Bebidas, lácteos…"></div></div>
+  <p class="mut" style="margin:4px 0 0">Cargá el número con característica, sin 0 ni 15.</p>
+  <label>Nota</label><input id="pNota" value="${esc(p.nota)}" placeholder="Pasa los martes, pedido mínimo…">
+  <div class="acciones">${pid?`<button class="peligro" onclick="borrarProv('${pid}')">Eliminar</button><span style="flex:1"></span>`:''}
+  <button onclick="cerrar()">Cancelar</button><button class="pri" id="pOk">Guardar</button></div>`);
+  $('#pOk').onclick=()=>{
+    const n=$('#pNom').value.trim(),t=$('#pTel').value.trim();
+    if(!n||!t)return toast('Completá nombre y WhatsApp');
+    const o={id:pid||id(),nombre:n,tel:t,rubro:$('#pRub').value.trim(),nota:$('#pNota').value.trim()};
+    if(pid)Object.assign(D.proveedores.find(x=>x.id===pid),o);else D.proveedores.push(o);
+    guardar();cerrar();render();toast('Proveedor guardado');
+  };
+}
+function borrarProv(pid){
+  if(!confirm('¿Eliminar el proveedor y todos sus pedidos?'))return;
+  D.proveedores=D.proveedores.filter(x=>x.id!==pid);D.pedidos=D.pedidos.filter(x=>x.pid!==pid);
+  provAbierto=null;guardar();cerrar();render();toast('Eliminado');
+}
+
+function editarPedido(pid,oid){
+  const o=D.pedidos.find(x=>x.id===oid)||{fecha:hoy(),medio:'Efectivo'};
+  abrir(`<h2>${oid?'Editar':'Registrar'} pedido</h2>
+  <div class="grid2"><div><label>Fecha del pedido</label><input id="oF" type="date" value="${o.fecha}"></div>
+  <div><label>Monto del pedido ($)</label><input id="oM" type="number" inputmode="decimal" min="0" value="${o.monto??''}"></div></div>
+  <label>Qué se pidió</label><textarea id="oD" placeholder="Ej: 10 cajas de leche, 5 packs de agua…">${esc(o.detalle)}</textarea>
+  <div class="grid2"><div><label>Monto pagado ($)</label><input id="oP" type="number" inputmode="decimal" min="0" value="${o.pagado??''}"></div>
+  <div><label>Cómo se pagó</label><select id="oMed">${MEDIOS.map(m=>`<option ${m===o.medio?'selected':''}>${m}</option>`).join('')}</select></div></div>
+  <div class="fila" style="margin-top:6px"><button class="chico" onclick="$('#oP').value=$('#oM').value">= Pagado completo</button></div>
+  <label>Fecha de pago</label><input id="oFP" type="date" value="${o.fechaPago||''}">
+  ${oid?'':`<label class="fila" style="color:var(--tx);margin-top:12px"><input type="checkbox" id="oWA" style="width:auto"> Enviar el pedido por WhatsApp al guardar</label>`}
+  <div class="acciones">${oid?`<button class="peligro" onclick="borrarPedido('${oid}')">Eliminar</button><span style="flex:1"></span>`:''}
+  <button onclick="cerrar()">Cancelar</button><button class="pri" id="oOk">Guardar</button></div>`);
+  $('#oOk').onclick=()=>{
+    const n={id:oid||id(),pid,fecha:$('#oF').value||hoy(),monto:+$('#oM').value||0,detalle:$('#oD').value.trim(),
+      pagado:+$('#oP').value||0,medio:$('#oMed').value,fechaPago:$('#oFP').value||(+$('#oP').value?hoy():'')};
+    if(oid)Object.assign(D.pedidos.find(x=>x.id===oid),n);else D.pedidos.push(n);
+    guardar();
+    const wa=!oid&&$('#oWA').checked;cerrar();render();toast('Pedido guardado');
+    if(wa){const p=D.proveedores.find(x=>x.id===pid);dlgWA(pid,textoPlant(D.plantillas[0]||'Hola {proveedor}, te paso el pedido:',p)+'\n\n'+n.detalle)}
+  };
+}
+function borrarPedido(oid){if(!confirm('¿Eliminar este pedido?'))return;D.pedidos=D.pedidos.filter(x=>x.id!==oid);guardar();cerrar();render()}
+
+/* ========== SUELDOS ========== */
+$('#mesSueldo').value=hoy().slice(0,7);$('#mesSueldo').onchange=()=>renderSueldos();
+function horasDe(e,s){if(!e||!s)return 0;const[a,b]=e.split(':').map(Number),[c,d]=s.split(':').map(Number);let m=(c*60+d)-(a*60+b);if(m<0)m+=1440;return m/60}
+const fH=h=>{const m=Math.round(h*60);return Math.floor(m/60)+'h'+(m%60?' '+String(m%60).padStart(2,'0')+'m':'')};
+
+function renderSueldos(){
+  const mes=$('#mesSueldo').value;
+  if(!D.empleados.length){$('#listaEmp').innerHTML='<div class="vacio">Cargá a tus empleados con su valor por hora.<br><br><button class="pri" onclick="editarEmp()">＋ Agregar empleado</button></div>';return}
+  $('#listaEmp').innerHTML=D.empleados.map(e=>{
+    const hs=D.horas.filter(h=>h.eid===e.id&&h.fecha.startsWith(mes)).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+    const pg=D.pagosSueldo.filter(p=>p.eid===e.id&&p.mes===mes);
+    const tH=hs.reduce((a,h)=>a+h.horas,0),gan=hs.reduce((a,h)=>a+h.horas*h.valor,0),pag=pg.reduce((a,p)=>a+p.monto,0);
+    return `<div class="card">
+      <div class="fila"><div style="flex:1"><h3>${esc(e.nombre)}</h3><div class="mut">${plata(e.valor)} por hora${e.tel?' · 📞 '+esc(e.tel):''}</div></div>
+      <button class="chico" onclick="editarEmp('${e.id}')">✏</button></div>
+      <div class="kpis"><div class="kpi"><span>Horas (${fH(tH)})</span><b>${plata(gan)}</b></div><div class="kpi"><span>Pagado</span><b>${plata(pag)}</b></div><div class="kpi ${gan-pag>0?'deuda':''}"><span>Le debo</span><b>${plata(gan-pag)}</b></div></div>
+      <div class="fila"><button class="pri chico" onclick="cargarHoras('${e.id}')">＋ Horas</button><button class="chico" onclick="pagarSueldo('${e.id}',${Math.max(0,gan-pag)})">💵 Registrar pago</button></div>
+      ${hs.length||pg.length?`<details style="margin-top:8px"><summary class="mut" style="cursor:pointer">Ver detalle del mes</summary><div class="tabla"><table>
+        <tr><th>Fecha</th><th>Detalle</th><th>Monto</th><th></th></tr>
+        ${hs.map(h=>`<tr><td>${fFecha(h.fecha)}</td><td>${h.entrada?h.entrada+'–'+h.salida+' · ':''}${fH(h.horas)}</td><td>${plata(h.horas*h.valor)}</td><td><button class="chico" onclick="borrar('horas','${h.id}')">🗑</button></td></tr>`).join('')}
+        ${pg.map(p=>`<tr><td>${fFecha(p.fecha)}</td><td>💵 Pago · ${esc(p.medio)}${p.nota?' · '+esc(p.nota):''}</td><td>−${plata(p.monto)}</td><td><button class="chico" onclick="borrar('pagosSueldo','${p.id}')">🗑</button></td></tr>`).join('')}
+      </table></div></details>`:''}
+    </div>`}).join('');
+}
+function editarEmp(eid){
+  const e=D.empleados.find(x=>x.id===eid)||{};
+  abrir(`<h2>${eid?'Editar':'Nuevo'} empleado</h2>
+  <label>Nombre *</label><input id="eN" value="${esc(e.nombre)}">
+  <div class="grid2"><div><label>Valor por hora ($) *</label><input id="eV" type="number" inputmode="decimal" value="${e.valor??''}"></div>
+  <div><label>Teléfono</label><input id="eT" type="tel" value="${esc(e.tel)}"></div></div>
+  <p class="mut">Si cambiás el valor por hora, las horas ya cargadas mantienen el valor anterior.</p>
+  <div class="acciones">${eid?`<button class="peligro" onclick="borrarEmp('${eid}')">Eliminar</button><span style="flex:1"></span>`:''}
+  <button onclick="cerrar()">Cancelar</button><button class="pri" id="eOk">Guardar</button></div>`);
+  $('#eOk').onclick=()=>{
+    const n=$('#eN').value.trim(),v=+$('#eV').value;if(!n||!v)return toast('Completá nombre y valor por hora');
+    const o={id:eid||id(),nombre:n,valor:v,tel:$('#eT').value.trim()};
+    if(eid)Object.assign(D.empleados.find(x=>x.id===eid),o);else D.empleados.push(o);
+    guardar();cerrar();render();toast('Empleado guardado');
+  };
+}
+function borrarEmp(eid){if(!confirm('¿Eliminar el empleado y todo su registro?'))return;D.empleados=D.empleados.filter(x=>x.id!==eid);D.horas=D.horas.filter(x=>x.eid!==eid);D.pagosSueldo=D.pagosSueldo.filter(x=>x.eid!==eid);guardar();cerrar();render()}
+
+function cargarHoras(eid){
+  if(!D.empleados.length)return editarEmp();
+  abrir(`<h2>Cargar horas</h2>
+  <label>Empleado</label><select id="hE">${D.empleados.map(e=>`<option value="${e.id}" ${e.id===eid?'selected':''}>${esc(e.nombre)}</option>`).join('')}</select>
+  <label>Fecha</label><input id="hF" type="date" value="${hoy()}">
+  <div class="grid2"><div><label>Entrada</label><input id="hIn" type="time"></div><div><label>Salida</label><input id="hOut" type="time"></div></div>
+  <label>…o total de horas</label><input id="hTot" type="number" step="0.25" inputmode="decimal" placeholder="Ej: 8 o 4.5">
+  <p class="mut" id="hCalc"></p>
+  <div class="acciones"><button onclick="cerrar()">Cancelar</button><button class="pri" id="hOk">Guardar</button></div>`);
+  const calc=()=>{const h=+$('#hTot').value||horasDe($('#hIn').value,$('#hOut').value);const e=D.empleados.find(x=>x.id===$('#hE').value);$('#hCalc').textContent=h?`${fH(h)} × ${plata(e.valor)} = ${plata(h*e.valor)}`:'';return h};
+  ['#hIn','#hOut','#hTot','#hE'].forEach(s=>$(s).oninput=calc);
+  $('#hOk').onclick=()=>{
+    const h=calc();if(!h)return toast('Poné entrada y salida, o el total de horas');
+    const e=D.empleados.find(x=>x.id===$('#hE').value);const usaTot=!!+$('#hTot').value;
+    D.horas.push({id:id(),eid:e.id,fecha:$('#hF').value||hoy(),entrada:usaTot?'':$('#hIn').value,salida:usaTot?'':$('#hOut').value,horas:h,valor:e.valor});
+    guardar();cerrar();render();toast('Horas cargadas');
+  };
+}
+function pagarSueldo(eid,sug){
+  const e=D.empleados.find(x=>x.id===eid);
+  abrir(`<h2>Pago a ${esc(e.nombre)}</h2><p class="mut">Mes: ${$('#mesSueldo').value.split('-').reverse().join('/')}</p>
+  <div class="grid2"><div><label>Monto ($)</label><input id="sM" type="number" inputmode="decimal" value="${sug?Math.round(sug*100)/100:''}"></div>
+  <div><label>Fecha</label><input id="sF" type="date" value="${hoy()}"></div></div>
+  <label>Cómo se pagó</label><select id="sMed">${MEDIOS.slice(0,3).map(m=>`<option>${m}</option>`).join('')}</select>
+  <label>Nota</label><input id="sN" placeholder="Adelanto, aguinaldo…">
+  <div class="acciones"><button onclick="cerrar()">Cancelar</button><button class="pri" id="sOk">Guardar</button></div>`);
+  $('#sOk').onclick=()=>{const m=+$('#sM').value;if(!m)return toast('Poné el monto');
+    D.pagosSueldo.push({id:id(),eid,mes:$('#mesSueldo').value,monto:m,fecha:$('#sF').value||hoy(),medio:$('#sMed').value,nota:$('#sN').value.trim()});
+    guardar();cerrar();render();toast('Pago registrado')};
+}
+function borrar(col,rid){if(!confirm('¿Eliminar este registro?'))return;D[col]=D[col].filter(x=>x.id!==rid);guardar();render()}
+
+/* ========== AJUSTES ========== */
+function renderAjustes(){
+  $('#cfgNombre').value=D.nombre;
+  $('#listaPlant').innerHTML=D.plantillas.map((t,i)=>`<div class="fila" style="border-bottom:1px solid var(--bd);padding:6px 0"><div style="flex:1">${esc(t)}</div><button class="chico" onclick="editarPlant(${i})">✏</button><button class="chico peligro" onclick="D.plantillas.splice(${i},1);guardar();render()">🗑</button></div>`).join('')||'<p class="mut">Sin mensajes.</p>';
+}
+function guardarNombre(){D.nombre=$('#cfgNombre').value.trim()||'Mi Almacén';guardar();render();toast('Guardado')}
+function editarPlant(i){
+  const t=i!==undefined?D.plantillas[i]:'';
+  abrir(`<h2>Mensaje predeterminado</h2><textarea id="tT">${esc(t)}</textarea><p class="mut">{proveedor} y {almacen} se completan solos.</p>
+  <div class="acciones"><button onclick="cerrar()">Cancelar</button><button class="pri" id="tOk">Guardar</button></div>`);
+  $('#tOk').onclick=()=>{const v=$('#tT').value.trim();if(!v)return;if(i!==undefined)D.plantillas[i]=v;else D.plantillas.push(v);guardar();cerrar();render()};
+}
+function exportar(){
+  const b=new Blob([JSON.stringify(D,null,1)],{type:'application/json'});const a=document.createElement('a');
+  a.href=URL.createObjectURL(b);a.download='almacen-copia-'+hoy()+'.json';a.click();toast('Copia descargada');
+}
+function importar(inp){
+  const f=inp.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.proveedores)throw 0;if(!confirm('Esto reemplaza los datos actuales. ¿Seguir?'))return;D=Object.assign(structuredClone(base),x);guardar();render();toast('Copia restaurada')}catch(e){toast('Archivo no válido')}};
+  r.readAsText(f);inp.value='';
+}
+
+/* ========== GENERAL ========== */
+function render(){
+  $('#tituloApp').textContent='🏪 '+D.nombre;document.title=D.nombre;
+  renderProv();renderSueldos();renderAjustes();
+}
+render();
+
+// Instalación (PWA)
+let promptInst;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptInst=e;$('#btnInstalar').style.display='inline-flex'});
+$('#btnInstalar').onclick=async()=>{if(!promptInst)return;promptInst.prompt();await promptInst.userChoice;promptInst=null;$('#btnInstalar').style.display='none'};
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
