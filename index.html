@@ -240,7 +240,7 @@ function renderDetalle(){
   <button class="volver chico" onclick="provAbierto=null;renderProv()">← Volver</button>
   <div class="card">
     <div class="fila"><div style="flex:1"><h3>${esc(p.nombre)}</h3><div class="mut">${esc(p.rubro||'')} · 📞 ${esc(p.tel)}${p.nota?'<br>'+esc(p.nota):''}</div></div>
-    <button class="chico" onclick="editarProv('${p.id}')">✏ Editar</button></div>
+    <button class="chico" onclick="editarProv('${p.id}')">✏️ Editar</button></div>
     <div class="kpis">${kpis(totalesProv(p.id))}</div>
     <div class="fila">
       <button class="pri" onclick="abrirCompra('${p.id}')">🛒 Armar pedido${nCar?` (${nCar})`:''}</button>
@@ -251,9 +251,9 @@ function renderDetalle(){
   <div class="card">
     <div class="fila"><h3 style="flex:1">Productos (${pr.length})</h3>
       <button class="chico" onclick="elegirArchivos('${p.id}')">📄 Subir PDF o fotos</button>
-      <button class="chico" onclick="editarProducto('${p.id}')">＋ Producto</button></div>
+      <button class="chico" onclick="editarProducto('${p.id}')">＋ Producto</button>${pr.length?`<button class="chico peligro" onclick="borrarProductos('${p.id}')">🗑 Borrar todos</button>`:''}</div>
     ${pr.length?`<details ${pr.length<=8?'open':''} style="margin-top:6px"><summary class="mut" style="cursor:pointer">Ver lista</summary>
-      ${pr.map(x=>`<div class="fila prodfila"><div style="flex:1">${esc(x.nombre)}</div><b>${x.precio?plata(x.precio):'<span class="mut">sin precio</span>'}</b><button class="chico" onclick="editarProducto('${p.id}','${x.id}')">✏</button></div>`).join('')}
+      ${pr.map(x=>`<div class="fila prodfila"><div style="flex:1">${esc(x.nombre)}</div><b>${x.precio?plata(x.precio):'<span class="mut">sin precio</span>'}</b><button class="chico" onclick="editarProducto('${p.id}','${x.id}')">✏️</button></div>`).join('')}
     </details>`:'<p class="mut">Subí la lista de precios del proveedor (PDF o fotos) y se carga sola, o agregá productos a mano.</p>'}
   </div>
   <div class="card"><h3 style="margin-bottom:8px">Historial de pedidos</h3>
@@ -261,7 +261,7 @@ function renderDetalle(){
   ${ps.map(x=>{const s=(+x.monto||0)-(+x.pagado||0);return `<tr>
     <td>${fFecha(x.fecha)}</td><td style="white-space:pre-line">${esc(x.detalle||'—')}</td><td>${plata(x.monto)}</td>
     <td>${plata(x.pagado)}${s>0?`<br><span class="tag debe">Debo ${plata(s)}</span>`:''}${x.fechaPago?`<br><span class="mut">${fFecha(x.fechaPago)}</span>`:''}</td>
-    <td>${esc(x.medio)}</td><td><button class="chico" onclick="editarPedido('${p.id}','${x.id}')">✏</button></td></tr>`}).join('')}
+    <td>${esc(x.medio)}</td><td><button class="chico" onclick="editarPedido('${p.id}','${x.id}')">✏️</button></td></tr>`}).join('')}
   </table></div>`:'<div class="vacio">Sin pedidos registrados.</div>'}
   </div>`;
 }
@@ -290,65 +290,98 @@ function editarProducto(pid,prid){
   if(prid)$('#xDel').onclick=()=>{p.productos=prods(p).filter(y=>y.id!==prid);if(D.carritos[pid])delete D.carritos[pid][prid];guardar();cerrar();render()};
 }
 
+function borrarProductos(pid){const p=D.proveedores.find(x=>x.id===pid);if(!confirm(`¿Borrar los ${prods(p).length} productos de ${p.nombre}? El historial de pedidos no se toca.`))return;p.productos=[];D.carritos[pid]={};guardar();render();toast('Productos borrados')}
 /* ---- Lectura de PDF y fotos ---- */
 function cargarScript(src){return new Promise((ok,mal)=>{if(document.querySelector(`script[src="${src}"]`))return ok();const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=mal;document.head.appendChild(s)})}
-function elegirArchivos(pid){const i=document.createElement('input');i.type='file';i.multiple=true;i.accept='application/pdf,image/*';i.onchange=()=>importarProductos(pid,[...i.files]);i.click()}
 let lector;
-async function ocr(img,prog){
+async function prepararImagen(f){ // achica fotos grandes y pasa a gris para leer más rápido y mejor
+  let bmp;try{bmp=await createImageBitmap(f)}catch(e){throw new Error(/hei[cf]/i.test(f.type+f.name)?'heic':'imagen')}
+  const k=Math.min(1,2200/Math.max(bmp.width,bmp.height)),cv=document.createElement('canvas');
+  cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);const x=cv.getContext('2d');
+  x.filter='grayscale(1) contrast(1.4)';x.drawImage(bmp,0,0,cv.width,cv.height);return cv;
+}
+async function ocrFilas(img,prog){
   await cargarScript(TESS);
   if(!lector){prog('Preparando el lector de fotos (la primera vez tarda un poco)…');
     lector=await Tesseract.createWorker('spa',1,{logger:m=>{if(m.status==='recognizing text')prog('Leyendo foto… '+Math.round(m.progress*100)+'%')}})}
-  return (await lector.recognize(img)).data.text;
+  const d=(await lector.recognize(img,{},{text:true,blocks:true})).data,filas=[];
+  (d.blocks||[]).forEach(b=>b.paragraphs.forEach(p=>p.lines.forEach(l=>filas.push(l.words.map(w=>({str:w.text,x:w.bbox.x0,w:w.bbox.x1-w.bbox.x0,h:w.bbox.y1-w.bbox.y0}))))));
+  if(!filas.length)d.text.split('\n').forEach(t=>filas.push([{str:t,x:0,w:1,h:10}]));
+  return filas;
 }
-async function textoPDF(file,prog){
+async function filasPDF(file,prog){
   await cargarScript(PDFJS);pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS_W;
-  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let txt='';
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let todas=[];
   for(let i=1;i<=pdf.numPages;i++){
     prog(`Leyendo PDF: página ${i} de ${pdf.numPages}…`);
     const pg=await pdf.getPage(i),its=(await pg.getTextContent()).items.filter(t=>t.str.trim());
     its.sort((a,b)=>b.transform[5]-a.transform[5]||a.transform[4]-b.transform[4]);
-    const filas=[];its.forEach(t=>{const f=filas[filas.length-1];if(f&&Math.abs(f.y-t.transform[5])<=4)f.it.push(t);else filas.push({y:t.transform[5],it:[t]})});
-    let pt=filas.map(f=>f.it.sort((a,b)=>a.transform[4]-b.transform[4]).map(t=>t.str.trim()).join(' ')).join('\n');
-    if(pt.replace(/\s/g,'').length<20){ // PDF escaneado: se lee como foto
+    const filas=[];its.forEach(t=>{const f=filas[filas.length-1],tok={str:t.str,x:t.transform[4],w:t.width,h:t.height||Math.abs(t.transform[3])||10};
+      if(f&&Math.abs(f.y-t.transform[5])<=Math.max(3,tok.h*.4))f.t.push(tok);else filas.push({y:t.transform[5],t:[tok]})});
+    if(filas.map(f=>f.t.map(t=>t.str).join('')).join('').replace(/\s/g,'').length<20){ // PDF escaneado: se lee como foto
       const vp=pg.getViewport({scale:2}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
-      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;pt=await ocr(cv,prog);
-    }
-    txt+=pt+'\n';
+      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;todas=todas.concat(await ocrFilas(cv,prog));
+    }else todas=todas.concat(filas.map(f=>f.t));
   }
-  return txt;
+  return todas;
 }
 function parsePrecio(s){
-  s=s.replace(/\s/g,'');
+  s=String(s).replace(/[\s$]/g,'');
   if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,'').replace(',','.');
   else if(/\.\d{3}(\.|$)/.test(s))s=s.replace(/\./g,'');
   else s=s.replace(/,/g,'');
   const n=parseFloat(s);return n>0?n:null;
 }
-const NO_PROD=/^(total|subtotal|precio|precios|lista|p[aá]gina|pag\.?|producto|descripci[oó]n|art[ií]culo|c[oó]digo|fecha|tel|whatsapp|iva|cuit)\b/i;
-function parseLineas(txt){
+const limpiar=s=>String(s).normalize('NFKC').replace(/[^\p{L}\p{N}\p{P}\p{Zs}$+×]/gu,' ').replace(/[|_*•·#~]+/g,' ').replace(/\s+/g,' ').trim();
+const NO_PROD=/^(total|subtotal|precio|precios|lista|p[aá]gina|pag\.?|producto|productos|descripci[oó]n|art[ií]culo|c[oó]digo|fecha|tel|whatsapp|iva|cuit|direcci[oó]n)\b/i;
+const NUM='\\d{1,3}(?:[.,]\\d{3})+(?:,\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?';
+const RE_SOLO_PRECIO=new RegExp('^\\$?\\s*('+NUM+')$'),RE_NOMBRE_PRECIO=new RegExp('^(.*?[a-záéíóúñ)].*?)[\\s.:\\-–]+('+NUM+')$','i');
+// Arma productos a partir de filas de texto con posición: separa columnas por los espacios grandes
+function parseFilas(filas){
   const out=[],vistos=new Set();
-  for(let l of txt.split('\n')){
-    l=l.replace(/[|_*•·#~]+/g,' ').replace(/\s+/g,' ').trim();
-    if(l.length<3||!/[a-záéíóúñ]{2}/i.test(l)||NO_PROD.test(l))continue;
-    let nombre=l,precio=null,m;
-    if((m=l.match(/^(.*?)\s*\$\s*([\d.,\s]*\d)\s*$/))||(m=l.match(/^(.*?[a-záéíóúñ0-9)].*?)[\s.:\-–]+(\d{1,3}(?:[.,]\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*$/i))){
-      if(/[a-záéíóúñ]{2}/i.test(m[1])){nombre=m[1];precio=parsePrecio(m[2])}
+  const push=(n,p)=>{n=limpiar(n).replace(/^[\d\s.\-–)]+(?=[a-záéíóúñ])/i,'').replace(/[\s.:\-–$=]+$/,'').trim();
+    if(n.length<2||n.length>90||!/[a-záéíóúñ]{2}/i.test(n)||NO_PROD.test(n)||vistos.has(norm(n)))return;vistos.add(norm(n));out.push({nombre:n,precio:p})};
+  for(const fila of filas){
+    const t=fila.filter(x=>limpiar(x.str)).sort((a,b)=>a.x-b.x);if(!t.length)continue;
+    const grupos=[[t[0]]];
+    for(let i=1;i<t.length;i++){const a=t[i-1],gap=t[i].x-(a.x+a.w);if(gap>Math.max(14,1.6*(a.h||10)))grupos.push([t[i]]);else grupos[grupos.length-1].push(t[i])}
+    let pend='',precioSuelto=null;
+    const cerrar=()=>{if(pend)push(pend,precioSuelto);pend='';precioSuelto=null};
+    for(const g of grupos){
+      const s=limpiar(g.map(x=>x.str).join(' '));let m;
+      if((m=s.match(RE_SOLO_PRECIO))){ // columna que es solo precio
+        if(pend){push(pend,parsePrecio(m[1]));pend='';precioSuelto=null}else precioSuelto=parsePrecio(m[1]);continue}
+      for(const pz of s.split(/(\$\s*[\d.,]*\d)/)){ // "Nombre $precio Nombre $precio" en una misma columna
+        const z=pz.trim();if(!z)continue;
+        if(z.startsWith('$')){if(pend){push(pend,parsePrecio(z));pend='';precioSuelto=null}else precioSuelto=parsePrecio(z);continue}
+        if(pend)cerrar();
+        if((m=z.match(RE_NOMBRE_PRECIO))&&/[a-záéíóúñ]{2}/i.test(m[1])){push(m[1],parsePrecio(m[2]));precioSuelto=null;continue}
+        if(precioSuelto&&!pend){push(z,precioSuelto);precioSuelto=null;continue}
+        pend=z;
+      }
     }
-    nombre=nombre.replace(/^[\d\s.\-–)]+(?=[a-záéíóúñ])/i,'').replace(/[\s.:\-–$]+$/,'').trim();
-    if(nombre.length<2||vistos.has(norm(nombre)))continue;
-    vistos.add(norm(nombre));out.push({nombre,precio});
+    cerrar();
   }
   return out;
 }
+const parseLineas=txt=>parseFilas(txt.split('\n').map(l=>[{str:l,x:0,w:1,h:10}]));
+function elegirArchivos(pid){
+  let i=$('#archProd');
+  if(!i){i=document.createElement('input');i.type='file';i.id='archProd';i.multiple=true;i.accept='application/pdf,image/*,.heic,.jpg,.jpeg,.png,.webp';i.hidden=true;document.body.appendChild(i)}
+  i.value='';i.onchange=()=>{const f=[...i.files];i.value='';importarProductos(pid,f)};i.click();
+}
 async function importarProductos(pid,files){
-  files=files.filter(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name)||f.type.startsWith('image/'));
-  if(!files.length)return toast('Elegí un PDF o fotos');
+  const esPDF=f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name),esImg=f=>f.type.startsWith('image/')||/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name);
+  files=files.filter(f=>esPDF(f)||esImg(f));
+  if(!files.length)return toast('Elegí un PDF o fotos (JPG o PNG)');
   if(!navigator.onLine)return toast('Para leer PDF o fotos necesitás internet');
-  abrir(`<h2>📄 Leyendo archivos…</h2><p id="progTxt" class="mut">Un momento…</p>`);
-  const prog=t=>{const e=$('#progTxt');if(e)e.textContent=t};let txt='';
-  try{for(const f of files)txt+=(f.type.startsWith('image/')?await ocr(f,prog):await textoPDF(f,prog))+'\n'}
-  catch(e){console.error(e);cerrar();return toast('No se pudo leer el archivo')}
-  revisarImport(pid,parseLineas(txt));
+  abrir(`<h2>📄 Leyendo ${files.length>1?files.length+' archivos':'archivo'}…</h2><p id="progTxt" class="mut">Un momento…</p>`);
+  const prog=t=>{const e=$('#progTxt');if(e)e.textContent=t};let filas=[];
+  for(const f of files){
+    try{filas=filas.concat(esPDF(f)?await filasPDF(f,prog):await ocrFilas(await prepararImagen(f),prog))}
+    catch(e){console.error(e);cerrar();return toast(e.message==='heic'?'Las fotos HEIC de iPhone no se pueden leer: mandalas como JPG o sacá una captura':'No se pudo leer "'+f.name+'"')}
+  }
+  revisarImport(pid,parseFilas(filas));
 }
 function revisarImport(pid,items){
   const p=D.proveedores.find(x=>x.id===pid);
@@ -484,7 +517,7 @@ function renderSueldos(){
     const tH=hs.reduce((a,h)=>a+h.horas,0),gan=hs.reduce((a,h)=>a+h.horas*h.valor,0),pag=pg.reduce((a,p)=>a+p.monto,0);
     return `<div class="card">
       <div class="fila"><div style="flex:1"><h3>${esc(e.nombre)}</h3><div class="mut">${plata(e.valor)} por hora${e.tel?' · 📞 '+esc(e.tel):''}</div></div>
-      <button class="chico" onclick="editarEmp('${e.id}')">✏</button></div>
+      <button class="chico" onclick="editarEmp('${e.id}')">✏️</button></div>
       <div class="kpis"><div class="kpi"><span>Horas (${fH(tH)})</span><b>${plata(gan)}</b></div><div class="kpi"><span>Pagado</span><b>${plata(pag)}</b></div><div class="kpi ${gan-pag>0?'deuda':''}"><span>Le debo</span><b>${plata(gan-pag)}</b></div></div>
       <div class="fila"><button class="pri chico" onclick="cargarHoras('${e.id}')">＋ Horas</button><button class="chico" onclick="pagarSueldo('${e.id}',${Math.max(0,gan-pag)})">💵 Registrar pago</button></div>
       ${hs.length||pg.length?`<details style="margin-top:8px"><summary class="mut" style="cursor:pointer">Ver detalle del mes</summary><div class="tabla"><table>
@@ -547,7 +580,7 @@ function borrar(col,rid){if(!confirm('¿Eliminar este registro?'))return;D[col]=
 /* ========== AJUSTES ========== */
 function renderAjustes(){
   $('#cfgNombre').value=D.nombre;
-  $('#listaPlant').innerHTML=D.plantillas.map((t,i)=>`<div class="fila" style="border-bottom:1px solid var(--bd);padding:6px 0"><div style="flex:1">${esc(t)}</div><button class="chico" onclick="editarPlant(${i})">✏</button><button class="chico peligro" onclick="D.plantillas.splice(${i},1);guardar();render()">🗑</button></div>`).join('')||'<p class="mut">Sin mensajes.</p>';
+  $('#listaPlant').innerHTML=D.plantillas.map((t,i)=>`<div class="fila" style="border-bottom:1px solid var(--bd);padding:6px 0"><div style="flex:1">${esc(t)}</div><button class="chico" onclick="editarPlant(${i})">✏️</button><button class="chico peligro" onclick="D.plantillas.splice(${i},1);guardar();render()">🗑</button></div>`).join('')||'<p class="mut">Sin mensajes.</p>';
 }
 function guardarNombre(){D.nombre=$('#cfgNombre').value.trim()||'Mi Almacén';guardar();render();toast('Guardado')}
 function editarPlant(i){
