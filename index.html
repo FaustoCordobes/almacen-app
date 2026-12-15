@@ -66,6 +66,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 .fotoMini img{width:100%;height:100%;object-fit:cover}
 .fotoGrande{width:96px;height:96px;border-radius:12px;background:#eef1f0;display:flex;align-items:center;justify-content:center;font-size:2rem;overflow:hidden}
 .fotoGrande img{width:100%;height:100%;object-fit:cover}
+.nube{font-size:.78rem;background:rgba(255,255,255,.16);padding:4px 9px;border-radius:20px;white-space:nowrap}
+.nube.mal{background:#f6d7a7;color:#6b3d00}
 footer{text-align:center;padding:18px 10px 26px;color:var(--mut);font-size:.85rem}
 footer a{margin-top:6px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
@@ -76,6 +78,7 @@ footer a{margin-top:6px}
 <body>
 <header>
   <h1 id="tituloApp">🏪 Mi Almacén</h1>
+  <span id="nube" class="nube">☁️</span>
   <button id="btnInstalar" class="chico">⬇ Instalar en PC</button>
 </header>
 <nav>
@@ -125,8 +128,12 @@ footer a{margin-top:6px}
     <div class="acciones"><button onclick="editarPlant()">＋ Mensaje</button></div>
   </div>
   <div class="card">
+    <h3>☁️ Guardado online y otros dispositivos</h3>
+    <div id="cfgNube"></div>
+  </div>
+  <div class="card">
     <h3>Copia de seguridad</h3>
-    <p class="mut">Los datos se guardan en este dispositivo. Descargá una copia seguido y usala para pasar los datos a otra PC.</p>
+    <p class="mut">Además del guardado online, podés descargar un archivo con todos los datos por las dudas.</p>
     <div class="fila">
       <button class="pri" onclick="exportar()">⬇ Descargar copia</button>
       <button onclick="document.getElementById('archivoImp').click()">⬆ Restaurar copia</button>
@@ -157,7 +164,7 @@ const base={nombre:'Mi Almacén',proveedores:[],carritos:{},pedidos:[],empleados
   ]};
 let D;
 try{D=Object.assign(structuredClone(base),JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){D=structuredClone(base)}
-function guardar(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){toast('⚠ No se pudo guardar')}}
+function guardar(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){toast('⚠ No se pudo guardar en el dispositivo')}if(typeof programarSubida==='function')programarSubida()}
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const $=s=>document.querySelector(s);
 const plata=n=>'$ '+(Number(n)||0).toLocaleString('es-AR',{maximumFractionDigits:2});
@@ -641,12 +648,66 @@ function importar(inp){
   r.readAsText(f);inp.value='';
 }
 
+/* ========== GUARDADO ONLINE (Supabase, sin usuario: clave secreta del almacén) ========== */
+const SB_URL='https://ikqnkyzfnxdjhaaubowa.supabase.co',SB_KEY='sb_publishable_W1isn-C8o14UxwTlCJ5f_A_sSETAGMa';
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}};
+let CLAVE,VER=+(ls('almacen_ver')||0),sucio=ls('almacen_sucio')==='1',tSync,subiendo=false;
+(function(){const m=location.hash.match(/k=([0-9a-f-]{36})/i);
+  if(m){if(ls('almacen_clave')!==m[1]){ls('almacen_clave',m[1]);ls('almacen_ver','0');VER=0;sucio=false;ls('almacen_sucio',null);D=structuredClone(base);ls(KEY,JSON.stringify(D))}history.replaceState(null,'',location.pathname)}
+  CLAVE=ls('almacen_clave');if(!CLAVE){CLAVE=crypto.randomUUID();ls('almacen_clave',CLAVE);sucio=true}})();
+async function rpc(fn,body){const r=await fetch(`${SB_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw new Error(await r.text());return r.json()}
+function estadoNube(t,cls){const e=$('#nube');if(e){e.textContent=t;e.className='nube '+(cls||'')}}
+function fusionar(remoto,local){ // si dos dispositivos cambiaron a la vez, no se pierde nada: se juntan los registros
+  const r=Object.assign(structuredClone(base),remoto);
+  ['proveedores','pedidos','empleados','horas','pagosSueldo'].forEach(k=>{const m=new Map((r[k]||[]).map(x=>[x.id,x]));(local[k]||[]).forEach(x=>m.set(x.id,x));r[k]=[...m.values()]});
+  r.nombre=local.nombre||r.nombre;r.carritos=Object.assign({},r.carritos,local.carritos);return r;
+}
+async function subir(){
+  if(subiendo||!sucio)return;if(!navigator.onLine)return estadoNube('⚠️ Sin internet: se guarda al volver','mal');
+  subiendo=true;estadoNube('⏳ Guardando…');
+  try{
+    let res=await rpc('almacen_guardar',{p_clave:CLAVE,p_datos:D,p_version:VER});
+    if(!res.ok){D=fusionar(res.datos,D);VER=res.version;res=await rpc('almacen_guardar',{p_clave:CLAVE,p_datos:D,p_version:VER});ls(KEY,JSON.stringify(D));render()}
+    if(res.ok){VER=res.version;ls('almacen_ver',VER);sucio=false;ls('almacen_sucio',null);estadoNube('☁️ Guardado','ok')}
+  }catch(e){console.warn(e);estadoNube('⚠️ No se pudo guardar online','mal')}
+  subiendo=false;if(sucio)programarSubida();
+}
+function programarSubida(){sucio=true;ls('almacen_sucio','1');clearTimeout(tSync);tSync=setTimeout(subir,1200);estadoNube('⏳ Guardando…')}
+async function bajar(){
+  if(!navigator.onLine)return estadoNube(sucio?'⚠️ Sin internet: se guarda al volver':'📴 Sin internet','mal');
+  if(sucio)return subir();
+  try{const r=await rpc('almacen_leer',{p_clave:CLAVE});
+    if(!r){sucio=true;return subir()} // almacén nuevo: sube lo que haya
+    if(r.version!==VER){if($('#dlg').open)return; // no pisar lo que se está editando
+      D=Object.assign(structuredClone(base),r.datos);VER=r.version;ls('almacen_ver',VER);ls(KEY,JSON.stringify(D));render()}
+    estadoNube('☁️ Guardado','ok');
+  }catch(e){console.warn(e);estadoNube('⚠️ Sin conexión con la nube','mal')}
+}
+const linkAcceso=()=>location.origin+location.pathname+'#k='+CLAVE;
+function renderNube(){
+  const e=$('#cfgNube');if(!e)return;
+  e.innerHTML=`<p class="mut">Todo se guarda online solo. Para abrir este mismo almacén en otra PC o celular, abrí este link ahí (guardalo, por ejemplo mandándotelo por WhatsApp):</p>
+  <input readonly value="${linkAcceso()}" onclick="this.select()">
+  <div class="fila" style="margin-top:8px"><button class="chico" onclick="navigator.clipboard.writeText(linkAcceso()).then(()=>toast('Link copiado'))">📋 Copiar link</button>
+  <a class="btn wa chico" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Link de mi almacén ('+D.nombre+'): '+linkAcceso())}">💬 Mandármelo por WhatsApp</a>
+  <button class="chico" onclick="conectarOtro()">🔗 Abrir otro almacén</button></div>`;
+}
+function conectarOtro(){
+  abrir(`<h2>Abrir otro almacén</h2><p class="mut">Pegá el link de acceso. Este dispositivo va a mostrar ese almacén (lo de acá queda guardado online con su propio link).</p>
+  <input id="cLink" placeholder="https://…#k=…"><div class="acciones"><button onclick="cerrar()">Cancelar</button><button class="pri" id="cOk">Abrir</button></div>`);
+  $('#cOk').onclick=()=>{const m=$('#cLink').value.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);if(!m)return toast('Ese link no es válido');location.hash='k='+m[1];location.reload()};
+}
+addEventListener('online',()=>bajar());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)bajar()});
+setInterval(()=>{if(!document.hidden)bajar()},60000);
+
 /* ========== GENERAL ========== */
 function render(){
   $('#tituloApp').textContent='🏪 '+D.nombre;document.title=D.nombre;
-  renderProv();renderSueldos();renderAjustes();
+  renderProv();renderSueldos();renderAjustes();renderNube();
 }
 render();
+bajar();
 
 // Instalación (PWA)
 let promptInst;
